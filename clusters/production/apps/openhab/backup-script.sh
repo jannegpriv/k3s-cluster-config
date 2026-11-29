@@ -154,6 +154,26 @@ else
     cat "$SCP_LOG"
 fi
 rm -f "$SCP_LOG"
+
+# The scp exit status alone is not enough: on 2026-11-27 the NAS went away
+# during the transfer and the job still ended as successful. Ask the NAS for
+# the size of the file it holds and compare it with the size in the pod.
+log "[STEP] Verifying backup on NAS..."
+NAS_SIZE=$(timeout 60 sshpass -e ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no -o StrictHostKeyChecking=no -p 4711 "${NAS_USER}@${NAS_HOST}" "stat -c%s '${NAS_PATH}/${BACKUP_NAME}'" 2>/dev/null | tr -d '[:space:]')
+case "${NAS_SIZE}" in
+    ''|*[!0-9]*)
+        log "Error: Could not read the size of ${NAS_PATH}/${BACKUP_NAME} on NAS (got: '${NAS_SIZE}'). Backup is NOT on NAS."
+        rm -rf "${TMP_DIR}"
+        exit 1
+        ;;
+esac
+if [ "${NAS_SIZE}" -ne "${EXPECTED_SIZE}" ]; then
+    log "Error: Size mismatch on NAS (expected: ${EXPECTED_SIZE}, on NAS: ${NAS_SIZE}). Backup on NAS is incomplete."
+    rm -rf "${TMP_DIR}"
+    exit 1
+fi
+log "Verified NAS backup: ${BACKUP_NAME}; size=${NAS_SIZE} bytes"
+
 log "Debug: Contents of ${TMP_DIR}:"
 ls -la "${TMP_DIR}"
 # Ensure all logs are flushed to Loki before pod exit to prevent missing final log lines
@@ -180,4 +200,4 @@ if ! timeout 60 sshpass -e ssh -o StrictHostKeyChecking=no -p 4711 "${NAS_USER}@
     # Don't exit with error as the backup was successful
 fi
 
-log "Backup successfully copied to NAS: ${NAS_PATH}/${BACKUP_NAME}.zip"
+log "Backup successfully copied to NAS and verified: ${NAS_PATH}/${BACKUP_NAME}"
