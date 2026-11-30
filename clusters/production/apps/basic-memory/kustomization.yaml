@@ -12,6 +12,7 @@ resources:
 - backup.yaml
 - monitoring.yaml
 - chatgpt-tunnel
+- graph
 configMapGenerator:
 - name: basic-memory-sqlite-compat
   namespace: basic-memory

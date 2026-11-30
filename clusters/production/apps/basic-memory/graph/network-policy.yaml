@@ -1,0 +1,76 @@
+# The page is reached only through Traefik, the upload port only by the generator job.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: basic-memory-graph
+  labels:
+    app.kubernetes.io/name: basic-memory-graph
+    app.kubernetes.io/instance: basic-memory
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: basic-memory-graph
+      app.kubernetes.io/instance: basic-memory
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: traefik
+          app.kubernetes.io/instance: traefik-kube-system
+    ports:
+    - protocol: TCP
+      port: 8080
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: basic-memory-graph-generator
+          app.kubernetes.io/instance: basic-memory
+    ports:
+    - protocol: TCP
+      port: 8081
+  egress: []
+---
+# The generator holds the whole memory in clear text: it may talk to the graph server and DNS, nothing else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: basic-memory-graph-generator
+  labels:
+    app.kubernetes.io/name: basic-memory-graph-generator
+    app.kubernetes.io/instance: basic-memory
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: basic-memory-graph-generator
+      app.kubernetes.io/instance: basic-memory
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress: []
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: basic-memory-graph
+          app.kubernetes.io/instance: basic-memory
+    ports:
+    - protocol: TCP
+      port: 8081
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
