@@ -129,11 +129,15 @@ function step(){if(alpha<.03)alpha=.03;
  E.forEach(({s,t})=>{let dx=t.x-s.x,dy=t.y-s.y,dz=t.z-s.z,d=Math.sqrt(dx*dx+dy*dy+dz*dz)+.01,L=s.g===t.g?60:150,f=(d-L)*.008*alpha/Math.sqrt(Math.min(s.deg,t.deg));dx/=d;dy/=d;dz/=d;s.vx+=dx*f;s.vy+=dy*f;s.vz+=dz*f;t.vx-=dx*f;t.vy-=dy*f;t.vz-=dz*f});
  N.forEach(n=>{n.vx*=.85;n.vy*=.85;n.vz*=.85;n.x+=n.vx;n.y+=n.vy;n.z+=n.vz});alpha*=.996}
 const F=900;
-function proj(n){const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);const x=n.x*cy+n.z*sy,z0=-n.x*sy+n.z*cy,y=n.y*cp-z0*sp,z=n.y*sp+z0*cp;const k=F/(F+z)*zoom;n.sx=cx()+x*k;n.sy=H/2+y*k;n.k=k;n.d=z;n.fog=Math.max(.18,Math.min(1,1-(z+250)/900))}
+// Rotate around the centre of the visible nodes and scale so that all of them fit in the free area.
+let CX=0,CY=0,CZ=0,CR=0,fitS=1;
+function center(){let x=0,y=0,z=0,m=0;N.forEach(n=>{if(vis(n)){x+=n.x;y+=n.y;z+=n.z;m++}});if(!m)return;x/=m;y/=m;z/=m;let r=1;N.forEach(n=>{if(vis(n))r=Math.max(r,Math.hypot(n.x-x,n.y-y,n.z-z)+n.r)});
+ const t=CR?.06:1;CX+=(x-CX)*t;CY+=(y-CY)*t;CZ+=(z-CZ)*t;CR+=(r-CR)*t;const R=Math.min(CR,F*.8),av=Math.min(W>900?(W-330)/2:W/2,H/2-36);fitS=Math.max(.2,Math.min(2.2,av*Math.sqrt(F*F-R*R)/F/R))}
+function proj(n){const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);const X=n.x-CX,Y=n.y-CY,Z=n.z-CZ;const x=X*cy+Z*sy,z0=-X*sy+Z*cy,y=Y*cp-z0*sp,z=Y*sp+z0*cp;const k=F/(F+z)*zoom*fitS;n.sx=cx()+x*k;n.sy=H/2+y*k;n.k=k;n.d=z;n.fog=Math.max(.18,Math.min(1,1-(z+250)/900))}
 function cx(){return W>900?(W+306)/2:W/2}
 function vis(n){return !off.has(n.g)}
 function lit(n){if(query)return n.hit>0;const f=sel||hover;return !f||n===f||f.nb.has(n)}
-function frame(t){T=t;step();if(spin&&!dragging&&!sel&&!query)yaw+=.0016;if(Math.random()<.4&&E.length){const e=E[Math.random()*E.length|0];pulses.push({e,f:Math.random()<.5,p:0,v:.006+Math.random()*.01})}
+function frame(t){T=t;step();center();if(spin&&!dragging&&!sel&&!query)yaw+=.0016;if(Math.random()<.4&&E.length){const e=E[Math.random()*E.length|0];pulses.push({e,f:Math.random()<.5,p:0,v:.006+Math.random()*.01})}
  g.setTransform(D,0,0,D,0,0);g.globalCompositeOperation="source-over";
  const bg=g.createRadialGradient(cx(),H/2,0,cx(),H/2,Math.max(W,H)*.75);bg.addColorStop(0,"#0b1430");bg.addColorStop(1,"#03050b");g.fillStyle=bg;g.fillRect(0,0,W,H);
  stars.forEach(s=>{g.fillStyle=`rgba(160,190,255,${.1+.12*Math.sin(t*.001+s.p)})`;g.fillRect(((s.x+yaw*.02)%1+1)%1*W,s.y*H,s.s,s.s)});
