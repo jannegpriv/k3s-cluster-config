@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 html,body{margin:0;height:100%;background:#04060d;color:#cfe3ff;font:13px/1.45 -apple-system,"SF Pro Text","Helvetica Neue",Arial,sans-serif;overflow:hidden}
-canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block;cursor:grab}
+canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;display:block;cursor:grab;touch-action:none}
 .panel{position:fixed;border:1px solid #1c2b47;background:rgba(8,13,26,.74);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:14px}
 #side{top:16px;left:16px;bottom:16px;width:290px;padding:16px;overflow:auto;box-sizing:border-box}
 #side h1{margin:0;font-size:12px;letter-spacing:.32em;font-weight:500;color:#8fb8ff;text-transform:uppercase}
@@ -42,10 +42,21 @@ select:focus,#q:focus{border-color:#4d8dff}
 .snip{color:#8ea6c9;font-size:11.5px;margin-top:4px;line-height:1.4;word-break:break-word}
 mark{background:rgba(255,180,84,.22);color:#ffd08a;border-radius:3px;padding:0 1px}
 #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:#ff8a8a;font-size:15px}
+.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}#tg{display:none;flex:none}
+/* Narrow screens: the side panel becomes a bottom sheet, folded by default, so the graph gets the screen. */
+@media (max-width:900px){
+ #side{top:auto;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:72dvh;padding:12px 14px}
+ #side.min{max-height:44dvh}#side.min>:not(.hd):not(.qw):not(#res){display:none}
+ #gen{margin-bottom:10px}#tg{display:block;width:30px;height:30px;line-height:28px}
+ select,#q{font-size:16px}
+ #info{left:8px;right:8px;top:auto;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:58dvh;z-index:2}
+ #tip{left:0;bottom:auto;top:calc(8px + env(safe-area-inset-top))}
+ .x{width:30px;height:30px;line-height:28px}#qx{top:5px}
+}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="side" class="panel">
- <h1>AI-minnet</h1><div id="gen"></div>
+ <div class="hd"><div><h1>AI-minnet</h1><div id="gen"></div></div><button class="x" id="tg" aria-label="Visa eller dölj statistik och uppdelning"></button></div>
  <div class="kpis" id="kpis"></div>
  <div class="qw"><input id="q" placeholder="Sök i minnet…" autocomplete="off"><button class="x" id="qx" title="Rensa sökningen (Esc)" aria-label="Rensa sökningen">×</button></div><div id="res"></div>
  <h3>Dela upp</h3>
@@ -119,6 +130,12 @@ function bars(){const m=MEASURES[measKey],v={};N.forEach(n=>v[n.g]=(v[n.g]||0)+m
 const c=$("c"),g=c.getContext("2d");
 let W,H,D=window.devicePixelRatio||1,yaw=.4,pitch=.25,zoom=1,spin=true,alpha=1,hover=null,sel=null,query="",T=0,dragging=null,moved=false,idle=0;
 function fit(){W=window.innerWidth;H=window.innerHeight;c.width=W*D;c.height=H*D}fit();window.addEventListener("resize",fit);
+// Bottom sheet on narrow screens. Its folded height decides where the graph is centred; the unfolded sheet may cover the graph.
+let folded=W<=900,sheet=0;
+function fold(v){folded=v;const s=$("side");s.classList.toggle("min",v);$("tg").textContent=v?"▴":"▾";if(v)sheet=Math.min(s.offsetHeight||0,H*.45)}
+$("tg").onclick=()=>fold(!folded);fold(folded);
+if(window.ResizeObserver)new ResizeObserver(()=>{if(folded)sheet=Math.min($("side").offsetHeight||0,H*.45)}).observe($("side"));
+if("ontouchstart" in window)$("tip").textContent="dra för att rotera · nyp för att zooma · tryck på en nod";
 const stars=Array.from({length:240},()=>({x:Math.random(),y:Math.random(),s:Math.random()*1.2+.2,p:Math.random()*6.28}));
 const pulses=[];
 function step(){if(alpha<.03)alpha=.03;
@@ -132,14 +149,15 @@ const F=900;
 // Rotate around the centre of the visible nodes and scale so that all of them fit in the free area.
 let CX=0,CY=0,CZ=0,CR=0,fitS=1;
 function center(){let x=0,y=0,z=0,m=0;N.forEach(n=>{if(vis(n)){x+=n.x;y+=n.y;z+=n.z;m++}});if(!m)return;x/=m;y/=m;z/=m;let r=1;N.forEach(n=>{if(vis(n))r=Math.max(r,Math.hypot(n.x-x,n.y-y,n.z-z)+n.r)});
- const t=CR?.06:1;CX+=(x-CX)*t;CY+=(y-CY)*t;CZ+=(z-CZ)*t;CR+=(r-CR)*t;const R=Math.min(CR,F*.8),av=Math.min(W>900?(W-330)/2:W/2,H/2-36);fitS=Math.max(.2,Math.min(2.2,av*Math.sqrt(F*F-R*R)/F/R))}
-function proj(n){const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);const X=n.x-CX,Y=n.y-CY,Z=n.z-CZ;const x=X*cy+Z*sy,z0=-X*sy+Z*cy,y=Y*cp-z0*sp,z=Y*sp+z0*cp;const k=F/(F+z)*zoom*fitS;n.sx=cx()+x*k;n.sy=H/2+y*k;n.k=k;n.d=z;n.fog=Math.max(.18,Math.min(1,1-(z+250)/900))}
+ const t=CR?.06:1;CX+=(x-CX)*t;CY+=(y-CY)*t;CZ+=(z-CZ)*t;CR+=(r-CR)*t;const R=Math.min(CR,F*.8),av=Math.max(60,W>900?Math.min((W-330)/2,H/2-36):Math.min(W/2-10,(H-sheet)/2-34));fitS=Math.max(.2,Math.min(2.2,av*Math.sqrt(F*F-R*R)/F/R))}
+function proj(n){const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);const X=n.x-CX,Y=n.y-CY,Z=n.z-CZ;const x=X*cy+Z*sy,z0=-X*sy+Z*cy,y=Y*cp-z0*sp,z=Y*sp+z0*cp;const k=F/(F+z)*zoom*fitS;n.sx=cx()+x*k;n.sy=cyc()+y*k;n.k=k;n.d=z;n.fog=Math.max(.18,Math.min(1,1-(z+250)/900))}
 function cx(){return W>900?(W+306)/2:W/2}
+function cyc(){return W>900?H/2:(H-sheet)/2+10}
 function vis(n){return !off.has(n.g)}
 function lit(n){if(query)return n.hit>0;const f=sel||hover;return !f||n===f||f.nb.has(n)}
 function frame(t){T=t;step();center();if(spin&&!dragging&&!sel&&!query)yaw+=.0016;if(Math.random()<.4&&E.length){const e=E[Math.random()*E.length|0];pulses.push({e,f:Math.random()<.5,p:0,v:.006+Math.random()*.01})}
  g.setTransform(D,0,0,D,0,0);g.globalCompositeOperation="source-over";
- const bg=g.createRadialGradient(cx(),H/2,0,cx(),H/2,Math.max(W,H)*.75);bg.addColorStop(0,"#0b1430");bg.addColorStop(1,"#03050b");g.fillStyle=bg;g.fillRect(0,0,W,H);
+ const bg=g.createRadialGradient(cx(),cyc(),0,cx(),cyc(),Math.max(W,H)*.75);bg.addColorStop(0,"#0b1430");bg.addColorStop(1,"#03050b");g.fillStyle=bg;g.fillRect(0,0,W,H);
  stars.forEach(s=>{g.fillStyle=`rgba(160,190,255,${.1+.12*Math.sin(t*.001+s.p)})`;g.fillRect(((s.x+yaw*.02)%1+1)%1*W,s.y*H,s.s,s.s)});
  N.forEach(proj);const focus=!!(sel||hover||query),f0=sel||hover;
  g.globalCompositeOperation="lighter";
