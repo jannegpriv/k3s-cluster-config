@@ -24,6 +24,8 @@ function notes(count, plain) {
   }
   // The fields that extract.py derives; `plain` leaves them out, as in data from an older extractor.
   if (!plain) out.forEach((n, i) => { n.state = i % 3 ? "active" : "dormant"; n.unref = i % 7 === 0; n.first = n.updated; });
+  // Likeness: notes with the same i % 6 are alike, across the folders (i % 9). Every tenth note has no likeness data.
+  if (!plain) out.forEach((n, i) => { n.sim = i % 10 === 0 ? [] : [6, 12, 18, -6].map(d => i + d).filter(j => j >= 0 && j < count && j % 10).map((j, k) => [j, .9 - k * .1]); });
   out.forEach((n, i) => { for (let k = 0; k < 3; k++) if (rnd() < 0.6) n.links.push(out[Math.floor(rnd() * count)].title); });
   return { generated: "2026-01-01 00:00", notes: out };
 }
@@ -36,7 +38,7 @@ function load(W, H, count, plain) {
   g.document = { getElementById: id => els[id] || (els[id] = mk()), createElement: mk };
   let cb = null, fr = 0; g.requestAnimationFrame = f => { cb = f; };
   g.window = g;
-  const api = new Function(...Object.keys(g), js + ";return {get N(){return N},get groups(){return groups},get off(){return off},get gpos(){return gpos},get zoom(){return zoom},SPLITS,regroup,vis,select,HELP,showHelp,hideHelp,get helpPin(){return helpPin},set split(v){splitKey=v},get g(){return window}}")(...Object.values(g));
+  const api = new Function(...Object.keys(g), js + ";return {get N(){return N},get groups(){return groups},get off(){return off},get gpos(){return gpos},get zoom(){return zoom},SPLITS,regroup,vis,select,HELP,showHelp,hideHelp,get helpPin(){return helpPin},lit,set hover(v){hover=v},set split(v){splitKey=v},get g(){return window}}")(...Object.values(g));
   return { api, els, g, run(k, each) { for (let i = 0; i < k && cb; i++) { texts = []; const f = cb; cb = null; f(fr++ * 16); if (each) each(texts); } } };
 }
 
@@ -144,7 +146,7 @@ for (const [W, H] of [[1999, 1140], [1400, 900], [820, 1180], [430, 932], [390, 
 {
   const p = load(1400, 900, 30), X = p.api; p.run(5);
   const keys = [...html.matchAll(/class="hq" data-h="([a-z]+)"/g)].map(m => m[1]);
-  ok(keys.length === 7 && keys.every(k => X.HELP[k] && X.HELP[k][0] && X.HELP[k][1].length > 40), "each of the " + keys.length + " help buttons has a text");
+  ok(keys.length === 8 && keys.every(k => X.HELP[k] && X.HELP[k][0] && X.HELP[k][1].length > 40), "each of the " + keys.length + " help buttons has a text");
   ok(Object.keys(X.HELP).every(k => keys.includes(k)), "no help text without a button");
   ok(Object.values(X.HELP).every(t => !/<script|on\w+=|javascript:/i.test(t[1])), "help texts hold no script");
   X.showHelp("state", null, false); ok(p.els.help.style.display === "block" && X.helpPin === null && /Orefererad/.test(p.els.help.innerHTML), "pointing shows the box without pinning");
@@ -153,5 +155,24 @@ for (const [W, H] of [[1999, 1140], [1400, 900], [820, 1180], [430, 932], [390, 
   ok(p.els.help.style.display === "none" && X.helpPin === null, "Escape closes it");
   X.showHelp("size", null, true); p.els.hx.onclick(); ok(p.els.help.style.display === "none", "the close button closes it");
   X.showHelp("no-such-key", null, true); ok(p.els.help.style.display === "none", "an unknown key shows nothing");
+}
+// 8. Layout by meaning: alike notes gather whatever their links and group; the note panel lists them.
+{
+  const p = load(1400, 900, 120), X = p.api; p.run(400);
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const alike = () => mean(X.N.flatMap(n => n.sim.map(([b]) => dist(n, b)))), any = () => mean(X.N.flatMap((n, i) => X.N.slice(0, i).map(b => dist(n, b))));
+  const before = alike() / any();
+  p.els.layout.value = "Efter innehåll"; p.els.layout.onchange(); p.run(900);
+  const after = alike() / any();
+  ok(before > .6 && after < .35, `alike notes are close only in the layout by meaning: ${before.toFixed(2)} of the mean distance before, ${after.toFixed(2)} after`);
+  ok(X.N.every(n => isFinite(n.x + n.sx)), "positions stay finite");
+  const a = X.N[7], b = a.sim[0][0], other = X.N.find(n => n !== a && !a.nb.has(n) && !a.simset.has(n));
+  X.hover = a; ok(X.lit(b) && !X.lit(other), "pointing at a note lights up its most alike notes");
+  p.els.layout.value = "Efter länkar"; p.els.layout.onchange();
+  ok(a.nb.has(b) || !X.lit(b), "in the layout by links only linked notes light up"); X.hover = null;
+  X.select(a); ok(/Mest lika i innehåll/.test(p.els.info.innerHTML) && /90 %/.test(p.els.info.innerHTML), "the note panel lists the most alike notes with likeness");
+  X.select(X.N[10]); ok(!/Mest lika i innehåll/.test(p.els.info.innerHTML), "no list for a note without likeness data");
+  const old = load(1400, 900, 30, true); old.run(5);
+  ok(old.els.laybox.style.display === "none", "data without likeness: the layout selector is hidden");
 }
 console.log(fails ? fails + " FAILED" : "all ok"); process.exit(fails ? 1 : 0);

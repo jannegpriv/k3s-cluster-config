@@ -9,6 +9,8 @@ import os
 import re
 import sys
 
+import similar
+
 OBS = re.compile(r"^\s*[-*]\s+\[([^\]\[]{1,40})\]\s+\S")
 LINK = re.compile(r"\[\[([^\]\|#]+)")
 REL = re.compile(r"^\s*[-*]\s+([a-z_åäö]+)\s+\[\[")
@@ -68,6 +70,8 @@ def read_note(path, root, with_text):
         "verified_at": str(fm.get("verified_at") or "")[:10],
         # Every date written in the note, frontmatter included; derive() picks the first one.
         "_dates": sorted(set(DATE.findall(text))),
+        # The text that the likeness between notes is counted on; derive() uses it and drops it.
+        "_key": similar.key_text(fm.get("title") or os.path.basename(path)[:-3], tags, body),
     }
     if with_text:
         note["text"] = body.strip()
@@ -75,7 +79,7 @@ def read_note(path, root, with_text):
 
 
 def derive(notes):
-    """Add the fields that depend on the whole memory: first, state and unref.
+    """Add the fields that depend on the whole memory: first, state, unref and sim.
 
     first: the notes have no creation date, so it is the earliest date written
         in the note, kept inside the life of the memory (from the oldest change
@@ -83,6 +87,8 @@ def derive(notes):
     state: "active" when the note has an open todo or was changed within
         ACTIVE_DAYS of the newest change in the memory, else "dormant".
     unref: True when no other note links to this one.
+    sim: the most alike notes as [[index in the list, likeness], ...], counted
+        on the words of title, tags and first paragraph (see similar.py).
     """
     if not notes:
         return notes
@@ -101,6 +107,9 @@ def derive(notes):
         n["first"] = dates[0] if dates else n["updated"]
         n["state"] = "active" if n["obs"].get("todo", 0) > 0 or n["updated"] >= limit else "dormant"
         n["unref"] = n["path"] not in linked
+    alike = similar.neighbours([n.pop("_key", n["title"]) for n in notes], [n["state"] == "active" for n in notes])
+    for n, row in zip(notes, alike):
+        n["sim"] = row
     return notes
 
 

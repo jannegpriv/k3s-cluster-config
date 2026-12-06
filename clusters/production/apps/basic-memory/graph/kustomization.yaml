@@ -15,4 +15,5 @@ configMapGenerator:
 - name: basic-memory-graph-generator
   files:
   - extract.py
+  - similar.py
   - push.py

@@ -10,6 +10,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import extract  # noqa: E402
+from similar import FLOOR as similar_floor  # noqa: E402
 
 
 def day(text):
@@ -81,6 +82,23 @@ class DeriveTest(unittest.TestCase):
         for note in self.n.values():
             self.assertLessEqual(note["first"], note["updated"])
             self.assertNotIn("_dates", note)
+
+    def test_sim_points_at_alike_notes_by_index_and_drops_the_key_text(self):
+        m = Memory()
+        m.note("a/Pump one.md", "2026-10-01", "Heat pump service and filter change.")
+        m.note("a/Pump two.md", "2026-10-02", "Heat pump service and filter change.")
+        for i in range(30):
+            m.note("b/Other%d.md" % i, "2026-10-03", "word%da word%db" % (i, i))
+        notes = extract.build(m.root)["notes"]
+        index = {n["title"]: i for i, n in enumerate(notes)}
+        one, two = notes[index["Pump one"]], notes[index["Pump two"]]
+        self.assertEqual([j for j, _ in one["sim"]], [index["Pump two"]])
+        self.assertEqual([j for j, _ in two["sim"]], [index["Pump one"]])
+        self.assertGreaterEqual(one["sim"][0][1], similar_floor)
+        self.assertEqual(notes[index["Other3"]]["sim"], [])
+        for n in notes:
+            self.assertNotIn("_key", n)
+        m.dir.cleanup()
 
     def test_empty_memory(self):
         m = Memory()
