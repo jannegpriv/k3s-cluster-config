@@ -36,9 +36,20 @@ data:
           policy: bypass
         - domain: auth.local
           policy: bypass
+        # The first rule that matches decides. A user outside the groups named
+        # here matches no rule and is denied by default_policy.
+        # The memory graph: the family may read it.
+        - domain: minne.k3s.nu
+          subject:
+            - "group:admins"
+            - "group:familj"
+          policy: two_factor
+        # Everything else is for administrators only.
         - domain: "*.local"
+          subject: "group:admins"
           policy: one_factor
         - domain: "*.k3s.nu"
+          subject: "group:admins"
           policy: two_factor
 
     session:

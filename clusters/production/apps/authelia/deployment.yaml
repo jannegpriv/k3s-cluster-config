@@ -67,8 +67,8 @@ spec:
         configMap:
           name: authelia-config
       - name: users
-        configMap:
-          name: authelia-users
+        secret:
+          secretName: authelia-users
       - name: secrets
         secret:
           secretName: authelia-secrets

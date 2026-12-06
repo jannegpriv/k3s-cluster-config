@@ -5,7 +5,7 @@ resources:
   - namespace.yaml
   - pvc.yaml
   - secret.yaml
-  - users-configmap.yaml
+  - users-secret.enc.yaml
   - configmap.yaml
   - deployment.yaml
   - service.yaml
