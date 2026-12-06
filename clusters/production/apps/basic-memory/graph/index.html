@@ -42,6 +42,8 @@ select:focus,#q:focus{border-color:#4d8dff}
 .snip{color:#8ea6c9;font-size:11.5px;margin-top:4px;line-height:1.4;word-break:break-word}
 mark{background:rgba(255,180,84,.22);color:#ffd08a;border-radius:3px;padding:0 1px}
 #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:#ff8a8a;font-size:15px}
+.btns{display:flex;gap:6px;margin:0 0 9px}.btn{all:unset;cursor:pointer;flex:1;text-align:center;font-size:11px;padding:4px 0;border-radius:8px;border:1px solid #1c2b47;background:#0a1222;color:#9fb6da}.btn:hover{color:#fff;border-color:#4d8dff}
+#zoom{position:fixed;left:322px;bottom:16px;display:flex;flex-direction:column;gap:6px}#zoom .x{width:32px;height:32px;line-height:30px;font-size:17px}
 .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}#tg{display:none;flex:none}
 /* Narrow screens: the side panel becomes a bottom sheet, folded by default, so the graph gets the screen. */
 @media (max-width:900px){
@@ -52,6 +54,7 @@ mark{background:rgba(255,180,84,.22);color:#ffd08a;border-radius:3px;padding:0 1
  #info{left:8px;right:8px;top:auto;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:58dvh;z-index:2}
  #tip{left:0;bottom:auto;top:calc(8px + env(safe-area-inset-top))}
  .x{width:30px;height:30px;line-height:28px}#qx{top:5px}
+ #zoom{left:auto;right:10px;bottom:calc(var(--sheet,120px) + 22px + env(safe-area-inset-bottom))}#zoom .x{width:38px;height:38px;line-height:36px;font-size:20px}
 }
 </style></head><body>
 <canvas id="c"></canvas>
@@ -62,12 +65,14 @@ mark{background:rgba(255,180,84,.22);color:#ffd08a;border-radius:3px;padding:0 1
  <h3>Dela upp</h3>
  <div class="row"><label>Dela upp på<select id="split"></select></label><label>Mått<select id="measure"></select></label></div>
  <div class="row"><label>Nodstorlek<select id="sizeby"></select></label></div>
+ <div class="btns"><button class="btn" id="allon">Visa alla</button><button class="btn" id="alloff">Dölj alla</button></div>
  <div id="bars"></div>
  <h3>Uppgifternas status</h3><div id="status"></div>
  <h3>Vanligaste kategorierna</h3><div class="chips" id="cats"></div>
 </div>
 <div id="info" class="panel"></div>
-<div id="tip">dra för att rotera · scrolla för att zooma · klicka på en nod · mellanslag pausar rotationen</div>
+<div id="zoom"><button class="x" id="zin" title="Zooma in (+)" aria-label="Zooma in">+</button><button class="x" id="zout" title="Zooma ut (−)" aria-label="Zooma ut">−</button><button class="x" id="z0" title="Återställ zoom (0)" aria-label="Återställ zoom">⟲</button></div>
+<div id="tip">dra för att rotera · scrolla eller +/− för att zooma · klicka på en nod · mellanslag pausar rotationen</div>
 <div id="err"></div>
 <script>
 "use strict";
@@ -119,22 +124,29 @@ fill($("split"),SPLITS,splitKey,v=>{splitKey=v;off.clear();regroup()});
 fill($("measure"),MEASURES,measKey,v=>{measKey=v;bars()});
 fill($("sizeby"),SIZES,sizeKey,v=>{sizeKey=v;resize()});
 function resize(){N.forEach(n=>n.r=4.5+Math.sqrt(Math.max(0,SIZES[sizeKey](n)))*2.5)}
-function regroup(){const f=SPLITS[splitKey];N.forEach(n=>n.g=f(n));const cnt={};N.forEach(n=>cnt[n.g]=(cnt[n.g]||0)+1);
- groups=Object.keys(cnt).sort((a,b)=>splitKey==="Senast ändrad"?a.localeCompare(b):cnt[b]-cnt[a]);gcol={};gpos={};
- groups.forEach((g,i)=>{gcol[g]=PAL[i%PAL.length];const k=groups.length,y=k===1?0:1-2*(i+.5)/k,r=Math.sqrt(1-y*y),t=i*2.399963,R=k===1?0:300;gpos[g]={x:Math.cos(t)*r*R,y:y*R*.8,z:Math.sin(t)*r*R}});
+const MAXG=15,REST="Övriga";
+function regroup(){const f=SPLITS[splitKey];N.forEach(n=>n.g=f(n));let cnt={};N.forEach(n=>cnt[n.g]=(cnt[n.g]||0)+1);
+ // A field with many values keeps its largest ones; the rest share one group.
+ const all=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||a.localeCompare(b));
+ if(all.length>MAXG+1){const keep=new Set(all.slice(0,MAXG));N.forEach(n=>{if(!keep.has(n.g))n.g=REST});cnt={};N.forEach(n=>cnt[n.g]=(cnt[n.g]||0)+1)}
+ groups=Object.keys(cnt).sort((a,b)=>(a===REST)-(b===REST)||(splitKey==="Senast ändrad"?a.localeCompare(b):cnt[b]-cnt[a]||a.localeCompare(b)));gcol={};gpos={};
+ groups.forEach((g,i)=>{gcol[g]=g===REST&&groups.length>MAXG?"#7d8aa3":PAL[i%PAL.length];const k=groups.length,y=k===1?0:1-2*(i+.5)/k,r=Math.sqrt(1-y*y),t=i*2.399963,R=k===1?0:36*Math.sqrt(N.length);gpos[g]={x:Math.cos(t)*r*R,y:y*R*.8,z:Math.sin(t)*r*R}});
  alpha=1;bars()}
 function bars(){const m=MEASURES[measKey],v={};N.forEach(n=>v[n.g]=(v[n.g]||0)+m(n));const mx=Math.max(...Object.values(v),1),sum=Object.values(v).reduce((a,b)=>a+b,0)||1;
  const el=$("bars");el.innerHTML="";groups.forEach(g=>{const b=document.createElement("button");b.className="bar"+(off.has(g)?" off":"");
   b.innerHTML=`<div class="l"><span>${esc(g)}</span><em>${nf.format(Math.round(v[g]))} · ${Math.round(v[g]/sum*100)} %</em></div><div class="t"><i style="color:${gcol[g]};width:${v[g]/mx*100}%"></i></div>`;
   b.onclick=()=>{off.has(g)?off.delete(g):off.add(g);b.classList.toggle("off")};el.appendChild(b)})}
+// With these two, one group is picked out in two clicks: hide all, then click the group.
+$("allon").onclick=()=>{off.clear();bars()};$("alloff").onclick=()=>{groups.forEach(g=>off.add(g));bars()};
 const c=$("c"),g=c.getContext("2d");
 let W,H,D=window.devicePixelRatio||1,yaw=.4,pitch=.25,zoom=1,spin=true,alpha=1,hover=null,sel=null,query="",T=0,dragging=null,moved=false,idle=0;
 function fit(){W=window.innerWidth;H=window.innerHeight;c.width=W*D;c.height=H*D}fit();window.addEventListener("resize",fit);
 // Bottom sheet on narrow screens. Its folded height decides where the graph is centred; the unfolded sheet may cover the graph.
 let folded=W<=900,sheet=0;
-function fold(v){folded=v;const s=$("side");s.classList.toggle("min",v);$("tg").textContent=v?"▴":"▾";if(v)sheet=Math.min(s.offsetHeight||0,H*.45)}
+function fold(v){folded=v;const s=$("side");s.classList.toggle("min",v);$("tg").textContent=v?"▴":"▾";if(v)sheet=Math.min(s.offsetHeight||0,H*.45);setSheet()}
+function setSheet(){const d=document.documentElement;if(d&&d.style&&d.style.setProperty)d.style.setProperty("--sheet",sheet+"px")}
 $("tg").onclick=()=>fold(!folded);fold(folded);
-if(window.ResizeObserver)new ResizeObserver(()=>{if(folded)sheet=Math.min($("side").offsetHeight||0,H*.45)}).observe($("side"));
+if(window.ResizeObserver)new ResizeObserver(()=>{if(folded){sheet=Math.min($("side").offsetHeight||0,H*.45);setSheet()}}).observe($("side"));
 if("ontouchstart" in window)$("tip").textContent="dra för att rotera · nyp för att zooma · tryck på en nod";
 const stars=Array.from({length:240},()=>({x:Math.random(),y:Math.random(),s:Math.random()*1.2+.2,p:Math.random()*6.28}));
 const pulses=[];
@@ -155,7 +167,7 @@ function cx(){return W>900?(W+306)/2:W/2}
 function cyc(){return W>900?H/2:(H-sheet)/2+10}
 function vis(n){return !off.has(n.g)}
 function lit(n){if(query)return n.hit>0;const f=sel||hover;return !f||n===f||f.nb.has(n)}
-function frame(t){T=t;step();center();if(spin&&!dragging&&!sel&&!query)yaw+=.0016;if(Math.random()<.4&&E.length){const e=E[Math.random()*E.length|0];pulses.push({e,f:Math.random()<.5,p:0,v:.006+Math.random()*.01})}
+function frame(t){T=t;step();center();if(zoomT){zoom+=(zoomT-zoom)*.18;if(Math.abs(zoomT-zoom)<.004){zoom=zoomT;zoomT=0}}if(spin&&!dragging&&!sel&&!query)yaw+=.0016;if(Math.random()<.4&&E.length){const e=E[Math.random()*E.length|0];pulses.push({e,f:Math.random()<.5,p:0,v:.006+Math.random()*.01})}
  g.setTransform(D,0,0,D,0,0);g.globalCompositeOperation="source-over";
  const bg=g.createRadialGradient(cx(),cyc(),0,cx(),cyc(),Math.max(W,H)*.75);bg.addColorStop(0,"#0b1430");bg.addColorStop(1,"#03050b");g.fillStyle=bg;g.fillRect(0,0,W,H);
  stars.forEach(s=>{g.fillStyle=`rgba(160,190,255,${.1+.12*Math.sin(t*.001+s.p)})`;g.fillRect(((s.x+yaw*.02)%1+1)%1*W,s.y*H,s.s,s.s)});
@@ -188,12 +200,15 @@ function pick(e){let best=null,bd=1e9;N.forEach(n=>{if(!vis(n))return;const d=Ma
 c.onmousedown=e=>{dragging={x:e.clientX,y:e.clientY};moved=false;c.style.cursor="grabbing"};
 window.onmousemove=e=>{if(dragging){const dx=e.clientX-dragging.x,dy=e.clientY-dragging.y;if(Math.abs(dx)+Math.abs(dy)>2)moved=true;yaw+=dx*.006;pitch=Math.max(-1.45,Math.min(1.45,pitch+dy*.006));dragging={x:e.clientX,y:e.clientY}}else if(e.target===c){hover=pick(e);c.style.cursor=hover?"pointer":"grab"}else hover=null};
 window.onmouseup=e=>{if(dragging&&!moved&&e.target===c)select(pick(e));dragging=null;c.style.cursor="grab"};
-c.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.min(4,Math.max(.35,zoom*Math.exp(-e.deltaY*.0015)))},{passive:false});
+c.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.min(4,Math.max(.35,zoom*Math.exp(-e.deltaY*.0015)));zoomT=0},{passive:false});
+// Buttons and keys set a target that the view eases towards; wheel and pinch set the zoom directly.
+let zoomT=0;function zoomTo(v){zoomT=Math.min(4,Math.max(.35,v))}
+$("zin").onclick=()=>zoomTo((zoomT||zoom)*1.4);$("zout").onclick=()=>zoomTo((zoomT||zoom)/1.4);$("z0").onclick=()=>zoomTo(1);
 let touch=null;
 c.addEventListener("touchstart",e=>{const p=e.touches[0];touch={x:p.clientX,y:p.clientY,m:false,d:e.touches.length===2?Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY):0}},{passive:true});
-c.addEventListener("touchmove",e=>{e.preventDefault();if(!touch)return;if(e.touches.length===2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(touch.d)zoom=Math.min(4,Math.max(.35,zoom*d/touch.d));touch.d=d;touch.m=true;return}const p=e.touches[0];yaw+=(p.clientX-touch.x)*.006;pitch=Math.max(-1.45,Math.min(1.45,pitch+(p.clientY-touch.y)*.006));touch.x=p.clientX;touch.y=p.clientY;touch.m=true},{passive:false});
+c.addEventListener("touchmove",e=>{e.preventDefault();if(!touch)return;if(e.touches.length===2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(touch.d)zoomT=0,zoom=Math.min(4,Math.max(.35,zoom*d/touch.d));touch.d=d;touch.m=true;return}const p=e.touches[0];yaw+=(p.clientX-touch.x)*.006;pitch=Math.max(-1.45,Math.min(1.45,pitch+(p.clientY-touch.y)*.006));touch.x=p.clientX;touch.y=p.clientY;touch.m=true},{passive:false});
 c.addEventListener("touchend",e=>{if(touch&&!touch.m)select(pick({clientX:touch.x,clientY:touch.y}));touch=null});
-window.onkeydown=e=>{if(e.target.id==="q"){if(e.key==="Escape"){e.target.value="";query="";search();e.target.blur()}return}if(e.code==="Space"){spin=!spin;e.preventDefault()}if(e.key==="Escape")select(null)};
+window.onkeydown=e=>{if(e.target.id==="q"){if(e.key==="Escape"){e.target.value="";query="";search();e.target.blur()}return}if(e.target.tagName==="SELECT"||e.metaKey||e.ctrlKey)return;if(e.code==="Space"){spin=!spin;e.preventDefault()}if(e.key==="+"||e.key==="=")zoomTo((zoomT||zoom)*1.4);if(e.key==="-"||e.key==="−")zoomTo((zoomT||zoom)/1.4);if(e.key==="0")zoomTo(1);if(e.key==="Escape")select(null)};
 $("q").oninput=e=>{query=e.target.value.trim().toLowerCase();search()};
 $("qx").onclick=()=>{$("q").value="";query="";search();select(null)};
 function count(s,t){let c=0,i=-1;while((i=s.indexOf(t,i+1))>=0)c++;return c}

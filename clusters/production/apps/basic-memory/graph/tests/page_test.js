@@ -1,0 +1,99 @@
+// Headless test of index.html: runs the page script in Node with a stubbed DOM and made-up notes.
+// Usage: node tests/page_test.js        (exit code 1 on failure)
+"use strict";
+const fs = require("fs"), path = require("path");
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+const js = html.match(/<script>\n"use strict";([\s\S]*)<\/script>/)[1];
+
+// Made-up notes: deterministic, no content from any real memory.
+function notes(count) {
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const folders = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota"];
+  const words = ["router", "backup", "sensor", "tariff", "cluster", "camera", "invoice", "garden", "pump", "<b>tag</b>"];
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const title = "Note " + i + " " + "about a rather long subject name ".repeat(i % 3);
+    out.push({
+      path: "projects/" + folders[i % folders.length] + "/n" + i + ".md", title: title.trim(),
+      type: ["note", "guide", "config", "decision"][i % 4], tags: i % 5 ? ["verifierat"] : ["forslag", "las-forst"],
+      permalink: "", bytes: 1000 + i * 37, words: 100 + i * 53, lines: 20, sections: 3,
+      obs: i % 3 ? { verifierat: 4, todo: i % 2 } : { forslag: 2 }, links: [], rels: 0,
+      updated: "2026-" + String(9 + (i % 4)).padStart(2, "0") + "-" + String(1 + (i % 27)).padStart(2, "0"), verified_at: "",
+      text: Array.from({ length: 60 }, () => words[Math.floor(rnd() * words.length)]).join(" "),
+    });
+  }
+  out.forEach((n, i) => { for (let k = 0; k < 3; k++) if (rnd() < 0.6) n.links.push(out[Math.floor(rnd() * count)].title); });
+  return { generated: "2026-01-01 00:00", notes: out };
+}
+
+function load(W, H, count) {
+  let texts = [];
+  const ctx = new Proxy({}, { get: (t, k) => k === "measureText" ? (s => ({ width: s.length * 6.2 })) : k === "fillText" ? ((s, x, y) => texts.push([s, x, y])) : k === "createRadialGradient" || k === "createLinearGradient" ? () => ({ addColorStop() {} }) : (typeof k === "string" ? () => {} : undefined), set: () => true });
+  const mk = () => { const o = { offsetHeight: 130, style: {}, children: [], classList: { toggle() {} }, appendChild(x) { this.children.push(x); }, querySelectorAll: () => [], getContext: () => ctx, addEventListener() {} }; let h = "", t = ""; Object.defineProperty(o, "innerHTML", { get: () => h, set: v => { h = v; o.children = []; } }); Object.defineProperty(o, "textContent", { get: () => t, set: v => t = v }); return o; };
+  const els = {}, g = { innerWidth: W, innerHeight: H, devicePixelRatio: 2, addEventListener() {}, setInterval() {}, __DATA__: notes(count) };
+  g.document = { getElementById: id => els[id] || (els[id] = mk()), createElement: mk };
+  let cb = null, fr = 0; g.requestAnimationFrame = f => { cb = f; };
+  g.window = g;
+  const api = new Function(...Object.keys(g), js + ";return {get N(){return N},get groups(){return groups},get off(){return off},get gpos(){return gpos},get zoom(){return zoom},SPLITS,regroup,vis,select,set split(v){splitKey=v},get g(){return window}}")(...Object.values(g));
+  return { api, els, g, run(k, each) { for (let i = 0; i < k && cb; i++) { texts = []; const f = cb; cb = null; f(fr++ * 16); if (each) each(texts); } } };
+}
+
+let fails = 0;
+const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) fails++; };
+
+// 1. Everything stays inside the free area, at several window sizes.
+for (const [W, H] of [[1999, 1140], [1400, 900], [820, 1180], [430, 932], [390, 760]]) {
+  const p = load(W, H, 120), wide = W > 900, lo = wide ? 314 : 0, bottom = wide ? H : H - 130;
+  let outN = 0, outL = 0, over = 0, bad = 0, labels = 0;
+  const check = texts => {
+    p.api.N.forEach(n => { if (!isFinite(n.sx + n.sy)) bad++; });
+    const boxes = texts.map(([s, x, y]) => { const w = s.length * 6.2 + 10; return [x - w / 2, y - 11, x + w / 2, y + 6]; });
+    boxes.forEach(b => { labels++; if (b[0] < lo - 6 || b[2] > W + 6) outL++; });
+    for (let i = 1; i < boxes.length; i++) for (let j = 0; j < i; j++) { const a = boxes[i], b = boxes[j]; if (a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]) over++; }
+  };
+  p.run(900, check);
+  p.api.N.forEach(n => { const R = n.r * n.k; if (n.sx - R < (wide ? 330 : 0) || n.sx + R > W || n.sy - R < 0 || n.sy + R > bottom) outN++; });
+  ok(!bad && !outN && !outL && !over && labels > 0, `${W}x${H}: nodes outside ${outN}, labels outside ${outL} of ${labels}, label overlaps ${over}, non-finite ${bad}`);
+}
+
+// 2. Groups: the 15 largest values and one group for the rest; show all and hide all.
+{
+  const p = load(1400, 900, 120), X = p.api; p.run(10);
+  ok(X.groups.length === 9, "split by area gives 9 groups: " + X.groups.length);
+  X.SPLITS.T = n => n.title; X.split = "T"; X.regroup();
+  ok(X.groups.length === 16 && X.groups[15] === "Övriga", "120 distinct values give 15 groups and one for the rest, last");
+  ok(X.N.filter(n => n.g === "Övriga").length === 105, "the rest holds 105 notes");
+  const a = X.gpos[X.groups[0]], R = Math.hypot(a.x, a.y / .8, a.z);
+  ok(Math.abs(R - 36 * Math.sqrt(120)) < 1, "anchor radius grows with the square root of the node count: " + R.toFixed(0));
+  X.split = "Område"; X.regroup();
+  p.els.alloff.onclick(); ok(X.N.every(n => !X.vis(n)), "hide all hides every node"); p.run(30);
+  ok(X.N.every(n => isFinite(n.sx + n.sy)), "no non-finite positions with everything hidden");
+  X.off.delete(X.groups[1]); ok(X.N.filter(X.vis).length === X.N.filter(n => n.g === X.groups[1]).length, "one group picked out");
+  p.els.allon.onclick(); ok(X.N.every(X.vis), "show all shows every node");
+}
+
+// 3. Zoom with buttons and keys.
+{
+  const p = load(1400, 900, 60), X = p.api; p.run(10);
+  const key = (k, tag) => p.g.onkeydown({ key: k, code: "", target: { id: "", tagName: tag || "BODY" }, preventDefault() {} });
+  key("+"); p.run(80); ok(Math.abs(X.zoom - 1.4) < .01, "+ zooms in to " + X.zoom.toFixed(2));
+  key("-"); key("-"); p.run(80); ok(Math.abs(X.zoom - 1 / 1.4) < .01, "two - zoom out to " + X.zoom.toFixed(2));
+  key("0"); p.run(80); ok(X.zoom === 1, "0 resets the zoom");
+  for (let i = 0; i < 30; i++) p.els.zin.onclick(); p.run(120); ok(X.zoom === 4, "zoom in stops at 4");
+  for (let i = 0; i < 30; i++) p.els.zout.onclick(); p.run(120); ok(Math.abs(X.zoom - .35) < 1e-9, "zoom out stops at 0.35");
+  key("+", "SELECT"); p.run(60); ok(Math.abs(X.zoom - .35) < 1e-9, "+ inside a selector does not zoom");
+}
+
+// 4. Search: every term must match, text is escaped, the note panel shows snippets.
+{
+  const p = load(1400, 900, 120), X = p.api; p.run(10);
+  const q = v => { p.els.q.oninput({ target: { value: v } }); p.run(3); return X.N.filter(n => n.hit).length; };
+  const one = q("router"), two = q("router garden"), none = q("xyzzy-not-there");
+  ok(one > 0 && two > 0 && two <= one && none === 0, `search: one term ${one}, two terms ${two}, no match ${none}`);
+  q("<b>tag</b>"); const h = p.els.res.children.map(c => c.innerHTML).join("");
+  ok(!/<b>tag/.test(h.replace(/<mark>|<\/mark>/g, "")) && /&lt;b&gt;/.test(h), "note text is escaped in the hit list");
+  X.select(X.N.find(n => n.hit)); p.run(3);
+  ok(/<mark>/.test(p.els.info.innerHTML) && !/<b>tag/.test(p.els.info.innerHTML.replace(/<mark>|<\/mark>/g, "")), "note panel shows escaped snippets");
+  q(""); ok(p.els.res.innerHTML === "", "empty search clears the list");
+}
+console.log(fails ? fails + " FAILED" : "all ok"); process.exit(fails ? 1 : 0);
