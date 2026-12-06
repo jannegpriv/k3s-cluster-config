@@ -18,6 +18,9 @@ select,#q{width:100%;margin-top:3px;padding:6px 8px;border-radius:8px;border:1px
 select:focus,#q:focus{border-color:#4d8dff}
 .bar{display:block;width:100%;all:unset;cursor:pointer;display:block;width:100%;margin:0 0 7px}
 .bar.off{opacity:.28}
+.hq{all:unset;cursor:help;display:inline-block;width:14px;height:14px;line-height:14px;margin-left:5px;text-align:center;border-radius:50%;font-size:10px;font-weight:600;letter-spacing:0;color:#8ea6c9;background:#0e182c;border:1px solid #2a3d61;vertical-align:1px}.hq:hover,.hq.on{color:#fff;border-color:#4d8dff}
+#help{display:none;width:300px;padding:13px 15px;z-index:5;box-sizing:border-box;font-size:12.5px;line-height:1.5;color:#b9cdea;background:rgba(8,13,26,.96);border-color:#2a3d61;box-shadow:0 10px 40px rgba(0,0,0,.55)}
+#help h4{margin:0 0 6px;font-size:13px;font-weight:600;color:#eaf2ff}#help p{margin:0 0 7px}#help p:last-child{margin:0}#help b{color:#dce9ff;font-weight:600}#help .x{float:right;margin:-3px -5px 4px 8px}
 #pinfo{color:#55698a;font-size:11px;margin:-2px 0 4px}select:disabled{opacity:.4}
 #states .bar.sel .l span{color:#fff;font-weight:600}#states.one .bar:not(.sel){opacity:.4}
 .bar .l{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#b9cdea}
@@ -56,27 +59,29 @@ mark{background:rgba(255,180,84,.22);color:#ffd08a;border-radius:3px;padding:0 1
  #info{left:8px;right:8px;top:auto;bottom:calc(8px + env(safe-area-inset-bottom));width:auto;max-height:58dvh;z-index:2}
  #tip{left:0;bottom:auto;top:calc(8px + env(safe-area-inset-top))}
  .x{width:30px;height:30px;line-height:28px}#qx{top:5px}
+ .hq{width:20px;height:20px;line-height:20px;font-size:12px}#help{width:auto}
  #zoom{left:auto;right:10px;bottom:calc(var(--sheet,120px) + 22px + env(safe-area-inset-bottom))}#zoom .x{width:38px;height:38px;line-height:36px;font-size:20px}
 }
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="side" class="panel">
- <div class="hd"><div><h1>AI-minnet</h1><div id="gen"></div></div><button class="x" id="tg" aria-label="Visa eller dölj statistik och uppdelning"></button></div>
+ <div class="hd"><div><h1>AI-minnet<button class="hq" data-h="read" aria-label="Så läser du grafen">?</button></h1><div id="gen"></div></div><button class="x" id="tg" aria-label="Visa eller dölj statistik och uppdelning"></button></div>
  <div class="kpis" id="kpis"></div>
  <div class="qw"><input id="q" placeholder="Sök i minnet…" autocomplete="off"><button class="x" id="qx" title="Rensa sökningen (Esc)" aria-label="Rensa sökningen">×</button></div><div id="res"></div>
  <h3>Period</h3>
- <div class="row"><label>Visa<select id="period"></select></label><label>Räkna<select id="pmode"></select></label></div>
+ <div class="row"><label>Visa<button class="hq" data-h="period" aria-label="Hjälp: period">?</button><select id="period"></select></label><label>Räkna<button class="hq" data-h="pmode" aria-label="Hjälp: räkna">?</button><select id="pmode"></select></label></div>
  <div id="pinfo"></div>
- <div id="statebox"><h3>Tillstånd</h3><div id="states"></div></div>
+ <div id="statebox"><h3>Tillstånd<button class="hq" data-h="state" aria-label="Hjälp: tillstånd">?</button></h3><div id="states"></div></div>
  <h3>Dela upp</h3>
- <div class="row"><label>Dela upp på<select id="split"></select></label><label>Mått<select id="measure"></select></label></div>
- <div class="row"><label>Nodstorlek<select id="sizeby"></select></label></div>
+ <div class="row"><label>Dela upp på<button class="hq" data-h="split" aria-label="Hjälp: dela upp på">?</button><select id="split"></select></label><label>Mått<button class="hq" data-h="measure" aria-label="Hjälp: mått">?</button><select id="measure"></select></label></div>
+ <div class="row"><label>Nodstorlek<button class="hq" data-h="size" aria-label="Hjälp: nodstorlek">?</button><select id="sizeby"></select></label></div>
  <div class="btns"><button class="btn" id="allon">Visa alla</button><button class="btn" id="alloff">Dölj alla</button></div>
  <div id="bars"></div>
  <h3>Uppgifternas status</h3><div id="status"></div>
  <h3>Vanligaste kategorierna</h3><div class="chips" id="cats"></div>
 </div>
 <div id="info" class="panel"></div>
+<div id="help" class="panel" role="tooltip"></div>
 <div id="zoom"><button class="x" id="zin" title="Zooma in (+)" aria-label="Zooma in">+</button><button class="x" id="zout" title="Zooma ut (−)" aria-label="Zooma ut">−</button><button class="x" id="z0" title="Återställ zoom (0)" aria-label="Återställ zoom">⟲</button></div>
 <div id="tip">dra för att rotera · scrolla eller +/− för att zooma · klicka på en nod · mellanslag pausar rotationen</div>
 <div id="err"></div>
@@ -235,7 +240,7 @@ let touch=null;
 c.addEventListener("touchstart",e=>{const p=e.touches[0];touch={x:p.clientX,y:p.clientY,m:false,d:e.touches.length===2?Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY):0}},{passive:true});
 c.addEventListener("touchmove",e=>{e.preventDefault();if(!touch)return;if(e.touches.length===2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(touch.d)zoomT=0,zoom=Math.min(4,Math.max(.35,zoom*d/touch.d));touch.d=d;touch.m=true;return}const p=e.touches[0];yaw+=(p.clientX-touch.x)*.006;pitch=Math.max(-1.45,Math.min(1.45,pitch+(p.clientY-touch.y)*.006));touch.x=p.clientX;touch.y=p.clientY;touch.m=true},{passive:false});
 c.addEventListener("touchend",e=>{if(touch&&!touch.m)select(pick({clientX:touch.x,clientY:touch.y}));touch=null});
-window.onkeydown=e=>{if(e.target.id==="q"){if(e.key==="Escape"){e.target.value="";query="";search();e.target.blur()}return}if(e.target.tagName==="SELECT"||e.metaKey||e.ctrlKey)return;if(e.code==="Space"){spin=!spin;e.preventDefault()}if(e.key==="+"||e.key==="=")zoomTo((zoomT||zoom)*1.4);if(e.key==="-"||e.key==="−")zoomTo((zoomT||zoom)/1.4);if(e.key==="0")zoomTo(1);if(e.key==="Escape")select(null)};
+window.onkeydown=e=>{if(e.key==="Escape"&&$("help").style.display==="block"){hideHelp();return}if(e.target.id==="q"){if(e.key==="Escape"){e.target.value="";query="";search();e.target.blur()}return}if(e.target.tagName==="SELECT"||e.metaKey||e.ctrlKey)return;if(e.code==="Space"){spin=!spin;e.preventDefault()}if(e.key==="+"||e.key==="=")zoomTo((zoomT||zoom)*1.4);if(e.key==="-"||e.key==="−")zoomTo((zoomT||zoom)/1.4);if(e.key==="0")zoomTo(1);if(e.key==="Escape")select(null)};
 $("q").oninput=e=>{query=e.target.value.trim().toLowerCase();search()};
 $("qx").onclick=()=>{$("q").value="";query="";search();select(null)};
 function count(s,t){let c=0,i=-1;while((i=s.indexOf(t,i+1))>=0)c++;return c}
@@ -253,6 +258,28 @@ function select(n){if(n&&!n.on){stateKey=null;periodKey="Hela tiden";$("period")
  ${terms.length&&n.hit?`<div class="m">${n.hit} träffar på sökningen</div>`+snips(n,8).map(s=>`<div class="snip" style="margin:0 0 7px">${s}</div>`).join(""):""}
  <div class="m">${nb.length} kopplingar</div><ul>${nb.map(b=>`<li data-i="${b.i}" style="color:${gcol[b.g]}"><i></i><span>${esc(b.title)}</span></li>`).join("")}</ul>`;
  info.style.display="block";info.scrollTop=0;$("ix").onclick=()=>select(null);info.querySelectorAll("li").forEach(li=>li.onclick=()=>select(N[+li.dataset.i]))}
+// Help boxes. Pointing at a "?" shows the box, a click pins it, Escape or a click elsewhere closes it.
+// The texts are fixed strings from this file; nothing from the notes goes into them.
+const HELP={
+ read:["Så läser du grafen",`<p><b>Punkt</b>: en anteckning.</p><p><b>Färg</b>: gruppen enligt "Dela upp på". Staplarna i panelen visar vilken färg som är vilken grupp.</p><p><b>Storlek</b>: enligt "Nodstorlek". Växer med roten ur värdet, så en dubbelt så stor punkt har ungefär fyra gånger så mycket.</p><p><b>Ljusstyrka</b>: djup. Punkter nära dig lyser starkare än de längre bort.</p><p><b>Linje</b>: den ena anteckningen länkar till den andra.</p><p><b>Pulserande ring</b>: ändrad de senaste 14 dagarna, räknat från den nyaste ändringen i minnet.</p><p><b>Ljusprickar längs linjerna</b>: bara rörelse, de betyder inget.</p><p>Namn visas på de största punkterna. Peka på en punkt för att se dess grannar, klicka för att läsa mer.</p>`],
+ period:["Period",`<p>Visar bara anteckningar med ett datum inom perioden.</p><p>Perioden räknas bakåt från <b>den nyaste ändringen i minnet</b>, inte från i dag. Raden under väljarna visar vilket datum det är.</p><p>Anteckningar utanför perioden lämnar grafen helt, så resten drar ihop sig.</p>`],
+ pmode:["Räkna",`<p><b>Ändrad i perioden</b>: anteckningens senaste ändring ligger i perioden. Varje redigering räknas, även en liten.</p><p><b>Ny i perioden</b>: anteckningens första datum ligger i perioden.</p><p>Första datum är <b>ungefärligt</b>. Anteckningarna saknar skapad-datum, så det är det tidigaste datum som står skrivet i anteckningen.</p>`],
+ state:["Tillstånd",`<p><b>Aktiv</b>: har en öppen uppgift (<i>todo</i>) eller är ändrad inom 30 dagar från den nyaste ändringen i minnet.</p><p><b>Vilande</b>: alla övriga.</p><p><b>Orefererad</b>: ingen annan anteckning länkar hit. Kan vara aktiv eller vilande också, så raderna summerar inte till 100 %.</p><p>Klicka på en rad för att visa bara de anteckningarna. Klicka igen för att släppa.</p>`],
+ split:["Dela upp på",`<p>Bestämmer vad <b>färgerna</b> betyder och hur punkterna samlas. Varje grupp dras mot sin egen plats, så grupperna bildar moln.</p><p><b>Säkerhet</b> visar vad som dominerar bland anteckningens märkta uppgifter: verifierat, bekräftat eller förslag.</p><p>Klicka på en stapel för att dölja eller visa gruppen. "Dölj alla" och sedan en stapel plockar ut en enda grupp.</p>`],
+ measure:["Mått",`<p>Bestämmer vad <b>staplarna</b> räknar per grupp. Påverkar inte grafen.</p><p><b>Uppgifter</b> är märkta rader i anteckningarna, till exempel <i>[verifierat]</i> eller <i>[todo]</i>. <b>Kopplingar</b> är länkar till och från gruppens anteckningar.</p>`],
+ size:["Nodstorlek",`<p>Bestämmer vad som gör en punkt stor: antal <b>kopplingar</b>, antal <b>ord</b> eller antal märkta <b>uppgifter</b>.</p><p>Namn visas på de största punkterna, så valet styr också vilka namn du ser.</p>`]};
+let helpPin=null,helpBtn=null;
+function showHelp(k,btn,pin){const t=HELP[k],h=$("help");if(!t)return;if(helpBtn&&helpBtn.classList)helpBtn.classList.toggle("on",false);
+ h.innerHTML=`<button class="x" id="hx" aria-label="Stäng">×</button><h4>${t[0]}</h4>${t[1]}`;h.style.display="block";helpPin=pin?k:null;helpBtn=btn;
+ if(btn&&btn.classList&&pin)btn.classList.toggle("on",true);$("hx").onclick=hideHelp;
+ const r=btn&&btn.getBoundingClientRect?btn.getBoundingClientRect():{top:80,bottom:96},bh=h.offsetHeight||200,st=h.style;
+ if(W>900){st.left="314px";st.right="auto";st.bottom="auto";st.top=Math.max(8,Math.min(r.top-14,H-bh-8))+"px"}
+ else{st.left="8px";st.right="8px";if(r.top-bh-10>=0){st.top="auto";st.bottom=H-r.top+8+"px"}else{st.bottom="auto";st.top=Math.min(r.bottom+8,Math.max(8,H-bh-8))+"px"}}}
+function hideHelp(){$("help").style.display="none";helpPin=null;if(helpBtn&&helpBtn.classList)helpBtn.classList.toggle("on",false);helpBtn=null}
+if(document.querySelectorAll){document.querySelectorAll(".hq").forEach(b=>{const k=b.getAttribute("data-h");
+  b.onmouseenter=()=>{if(!helpPin)showHelp(k,b,false)};b.onmouseleave=()=>{if(!helpPin)hideHelp()};
+  b.onclick=e=>{e.preventDefault();e.stopPropagation();helpPin===k?hideHelp():showHelp(k,b,true)}});
+ document.addEventListener("click",e=>{if(helpPin&&!$("help").contains(e.target))hideHelp()})}
 function start(data){prep(data);for(let i=0;i<300;i++)step();alpha=.4;requestAnimationFrame(frame)}
 function fail(m){const e=$("err");e.textContent=m;e.style.display="flex"}
 if(window.__DATA__)start(window.__DATA__);

@@ -36,7 +36,7 @@ function load(W, H, count, plain) {
   g.document = { getElementById: id => els[id] || (els[id] = mk()), createElement: mk };
   let cb = null, fr = 0; g.requestAnimationFrame = f => { cb = f; };
   g.window = g;
-  const api = new Function(...Object.keys(g), js + ";return {get N(){return N},get groups(){return groups},get off(){return off},get gpos(){return gpos},get zoom(){return zoom},SPLITS,regroup,vis,select,set split(v){splitKey=v},get g(){return window}}")(...Object.values(g));
+  const api = new Function(...Object.keys(g), js + ";return {get N(){return N},get groups(){return groups},get off(){return off},get gpos(){return gpos},get zoom(){return zoom},SPLITS,regroup,vis,select,HELP,showHelp,hideHelp,get helpPin(){return helpPin},set split(v){splitKey=v},get g(){return window}}")(...Object.values(g));
   return { api, els, g, run(k, each) { for (let i = 0; i < k && cb; i++) { texts = []; const f = cb; cb = null; f(fr++ * 16); if (each) each(texts); } } };
 }
 
@@ -139,5 +139,19 @@ for (const [W, H] of [[1999, 1140], [1400, 900], [820, 1180], [430, 932], [390, 
   delete X.N[1].first; set("period", "Senaste 90 dagarna"); ok(!X.vis(X.N[1]), "a note without a date is hidden while a period is chosen");
   X.select(X.N[1]); ok(shown().length === 120 && p.els.period.value === "Hela tiden", "selecting a hidden note clears the period");
   p.run(60); ok(X.N.every(n => isFinite(n.x + n.sx)), "positions stay finite");
+}
+// 7. Help boxes: every "?" has a text, a box pins and closes, the texts hold no script.
+{
+  const p = load(1400, 900, 30), X = p.api; p.run(5);
+  const keys = [...html.matchAll(/class="hq" data-h="([a-z]+)"/g)].map(m => m[1]);
+  ok(keys.length === 7 && keys.every(k => X.HELP[k] && X.HELP[k][0] && X.HELP[k][1].length > 40), "each of the " + keys.length + " help buttons has a text");
+  ok(Object.keys(X.HELP).every(k => keys.includes(k)), "no help text without a button");
+  ok(Object.values(X.HELP).every(t => !/<script|on\w+=|javascript:/i.test(t[1])), "help texts hold no script");
+  X.showHelp("state", null, false); ok(p.els.help.style.display === "block" && X.helpPin === null && /Orefererad/.test(p.els.help.innerHTML), "pointing shows the box without pinning");
+  X.showHelp("period", null, true); ok(X.helpPin === "period" && /nyaste ändringen/.test(p.els.help.innerHTML), "a click pins it and replaces the text");
+  p.g.onkeydown({ key: "Escape", code: "", target: { id: "", tagName: "BODY" }, preventDefault() {} });
+  ok(p.els.help.style.display === "none" && X.helpPin === null, "Escape closes it");
+  X.showHelp("size", null, true); p.els.hx.onclick(); ok(p.els.help.style.display === "none", "the close button closes it");
+  X.showHelp("no-such-key", null, true); ok(p.els.help.style.display === "none", "an unknown key shows nothing");
 }
 console.log(fails ? fails + " FAILED" : "all ok"); process.exit(fails ? 1 : 0);
