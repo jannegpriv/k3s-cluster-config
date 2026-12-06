@@ -98,5 +98,25 @@ class NeighboursTest(unittest.TestCase):
         self.assertEqual(similar.neighbours(["one text"]), [[]])
 
 
+class GroupsTest(unittest.TestCase):
+    def test_a_chain_of_alike_texts_is_one_group(self):
+        # A is alike B and B is alike C; A and C share less, yet all three are one group.
+        texts = ["alfa beta gamma", "alfa beta gamma delta", "beta gamma delta epsilon", "zeta eta"] + filler(60)
+        found = similar.groups(texts, threshold=0.5)
+        self.assertEqual([g["members"] for g in found], [[0, 1, 2]])
+        self.assertLess(found[0]["low"], found[0]["high"])
+        self.assertLessEqual(found[0]["high"], 1.0)
+
+    def test_threshold_and_order(self):
+        texts = ["rho sigma", "rho sigma", "tau upsilon phi", "tau upsilon phi", "tau upsilon phi"] + filler(60)
+        found = similar.groups(texts)
+        self.assertEqual([g["members"] for g in found], [[2, 3, 4], [0, 1]], "largest group first")
+        self.assertEqual((found[1]["low"], found[1]["high"]), (1.0, 1.0))
+        self.assertEqual(similar.groups(texts, threshold=1.01), [])
+
+    def test_no_group_of_one(self):
+        self.assertEqual(similar.groups(filler(10)), [])
+
+
 if __name__ == "__main__":
     unittest.main()

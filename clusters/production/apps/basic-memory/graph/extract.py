@@ -1,7 +1,15 @@
 """Turn the Basic Memory Markdown files into the JSON that the graph page reads.
 
 Usage: extract.py [ROOT] [--text] > graph.json
+       extract.py [ROOT | graph.json] --similar [--threshold=0.8] [--members] [--dormant] [--json]
 Reads only; ROOT defaults to /data/memory.
+
+--similar lists groups of notes that are much alike in content, to find
+duplicates. It reads the notes folder, or a graph.json made with --text.
+    --threshold=X  likeness that joins two notes, 0 to 1 (default 0.8)
+    --members      show every member of a group, not only the first five
+    --dormant      also show groups without any active note
+    --json         print JSON and not text
 """
 import datetime
 import json
@@ -127,8 +135,98 @@ def build(root, with_text=False, areas_file=""):
     return out
 
 
+SHOWN = 5
+LABELS = {"duplicates": "troliga dubbletter", "related": "möjligen relaterade", "alike": "bara lika"}
+
+
+def category(path):
+    """The area of a note, the same folder that the page colours by."""
+    parts = path.split("/")
+    if parts[0] == "projects":
+        return parts[1] if len(parts) > 2 else "projects"
+    return parts[0] if len(parts) > 1 else ""
+
+
+def label(members):
+    """What a group of alike notes probably is.
+
+    duplicates: every member is in one category.
+    related: several categories, and the time spans of the categories (first
+        date to latest change of their members) all overlap each other.
+    alike: several categories that were worked on at different times.
+    """
+    spans = {}
+    for n in members:
+        lo, hi = spans.get(category(n["path"]), (n["first"], n["updated"]))
+        spans[category(n["path"])] = (min(lo, n["first"]), max(hi, n["updated"]))
+    if len(spans) == 1:
+        return "duplicates"
+    if max(lo for lo, _ in spans.values()) <= min(hi for _, hi in spans.values()):
+        return "related"
+    return "alike"
+
+
+def similar_groups(notes, threshold=similar.GROUP_AT, dormant=False):
+    """Groups of much alike notes. notes must have text (build with with_text, or a graph.json made with --text)."""
+    keys = [similar.key_text(n["title"], n["tags"], n.get("text", "")) for n in notes]
+    out = []
+    for g in similar.groups(keys, threshold):
+        # Active notes first, then the latest changed.
+        members = sorted((notes[i] for i in g["members"]), key=lambda n: n["path"])
+        members.sort(key=lambda n: n["updated"], reverse=True)
+        members.sort(key=lambda n: n["state"] != "active")
+        if not dormant and members[0]["state"] != "active":
+            continue
+        out.append({
+            "size": len(members), "low": g["low"], "high": g["high"], "label": label(members),
+            "members": [{"title": n["title"], "path": n["path"], "category": category(n["path"]),
+                         "state": n["state"], "first": n["first"], "updated": n["updated"]} for n in members],
+        })
+    return out
+
+
+def similar_text(found, threshold, every=False):
+    if not found:
+        return "Inga grupper med likhet minst %d %%.\n" % round(threshold * 100)
+    lines = []
+    for g in found:
+        low, high = round(g["low"] * 100), round(g["high"] * 100)
+        span = "%d" % low if low == high else "%d–%d" % (low, high)
+        lines.append("%d anteckningar, likhet %s %%: %s" % (g["size"], span, LABELS[g["label"]]))
+        shown = g["members"] if every else g["members"][:SHOWN]
+        for m in shown:
+            lines.append("  %s  %s  %s  (%s)" % (
+                "aktiv  " if m["state"] == "active" else "vilande", m["updated"], m["title"], m["path"]))
+        if len(shown) < g["size"]:
+            lines.append("  ... och %d till (--members visar alla)" % (g["size"] - len(shown)))
+        lines.append("")
+    return "\n".join(lines)
+
+
+def load(source):
+    """The notes with text, from a notes folder or from a graph.json made with --text."""
+    if os.path.isfile(source):
+        with open(source, encoding="utf-8") as f:
+            notes = json.load(f)["notes"]
+        if notes and "text" not in notes[0]:
+            sys.exit("%s has no note text; make it with --text" % source)
+        return notes
+    return build(source, with_text=True)["notes"]
+
+
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if "--similar" in sys.argv:
+        at = similar.GROUP_AT
+        for a in sys.argv[1:]:
+            if a.startswith("--threshold="):
+                at = float(a.split("=", 1)[1])
+        found = similar_groups(load(args[0] if args else "/data/memory"), at, "--dormant" in sys.argv)
+        if "--json" in sys.argv:
+            json.dump({"threshold": at, "groups": found}, sys.stdout, ensure_ascii=False, indent=1)
+        else:
+            sys.stdout.write(similar_text(found, at, "--members" in sys.argv))
+        sys.exit(0)
     # --text adds the note bodies, for full-text search in the page.
     # Without it only metadata leaves the volume.
     json.dump(build(args[0] if args else "/data/memory", "--text" in sys.argv,

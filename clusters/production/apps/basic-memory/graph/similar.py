@@ -122,3 +122,41 @@ def neighbours(texts, active=None, top=TOP, floor=FLOOR):
         [[j, round(s, 3)] for j, s in sorted(row, key=lambda p: (-round(p[1], 3), not active[p[0]], p[0]))[:top]]
         for row in out
     ]
+
+
+# Notes at least this alike are listed together by "extract.py --similar".
+GROUP_AT = 0.8
+
+
+def groups(texts, threshold=GROUP_AT):
+    """Groups of texts that are joined by a likeness of at least threshold.
+
+    Two texts are in one group when a chain of such pairs leads from one to the
+    other (union-find). Returns [{"members": [index, ...], "low": x, "high": y}],
+    where low and high are the lowest and highest likeness between any two
+    members, the largest group first. A chain can join two members that are
+    themselves less alike than the threshold, so low can be below it.
+    """
+    vecs, df = vectors(texts)
+    pairs = likeness(vecs, df)
+    parent = list(range(len(texts)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for (i, j), s in pairs.items():
+        if s >= threshold:
+            parent[find(j)] = find(i)
+    by_root = {}
+    for i in range(len(texts)):
+        by_root.setdefault(find(i), []).append(i)
+    out = []
+    for members in by_root.values():
+        if len(members) < 2:
+            continue
+        scores = [pairs.get((a, b), 0.0) for k, a in enumerate(members) for b in members[k + 1:]]
+        out.append({"members": members, "low": round(min(scores), 3), "high": round(max(scores), 3)})
+    return sorted(out, key=lambda g: (-len(g["members"]), -g["high"], g["members"][0]))
