@@ -6,7 +6,7 @@ const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 const js = html.match(/<script>\n"use strict";([\s\S]*)<\/script>/)[1];
 
 // Made-up notes: deterministic, no content from any real memory.
-function notes(count) {
+function notes(count, plain) {
   let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
   const folders = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota"];
   const words = ["router", "backup", "sensor", "tariff", "cluster", "camera", "invoice", "garden", "pump", "<b>tag</b>"];
@@ -22,15 +22,17 @@ function notes(count) {
       text: Array.from({ length: 60 }, () => words[Math.floor(rnd() * words.length)]).join(" "),
     });
   }
+  // The fields that extract.py derives; `plain` leaves them out, as in data from an older extractor.
+  if (!plain) out.forEach((n, i) => { n.state = i % 3 ? "active" : "dormant"; n.unref = i % 7 === 0; n.first = n.updated; });
   out.forEach((n, i) => { for (let k = 0; k < 3; k++) if (rnd() < 0.6) n.links.push(out[Math.floor(rnd() * count)].title); });
   return { generated: "2026-01-01 00:00", notes: out };
 }
 
-function load(W, H, count) {
+function load(W, H, count, plain) {
   let texts = [];
   const ctx = new Proxy({}, { get: (t, k) => k === "measureText" ? (s => ({ width: s.length * 6.2 })) : k === "fillText" ? ((s, x, y) => texts.push([s, x, y])) : k === "createRadialGradient" || k === "createLinearGradient" ? () => ({ addColorStop() {} }) : (typeof k === "string" ? () => {} : undefined), set: () => true });
   const mk = () => { const o = { offsetHeight: 130, style: {}, children: [], classList: { toggle() {} }, appendChild(x) { this.children.push(x); }, querySelectorAll: () => [], getContext: () => ctx, addEventListener() {} }; let h = "", t = ""; Object.defineProperty(o, "innerHTML", { get: () => h, set: v => { h = v; o.children = []; } }); Object.defineProperty(o, "textContent", { get: () => t, set: v => t = v }); return o; };
-  const els = {}, g = { innerWidth: W, innerHeight: H, devicePixelRatio: 2, addEventListener() {}, setInterval() {}, __DATA__: notes(count) };
+  const els = {}, g = { innerWidth: W, innerHeight: H, devicePixelRatio: 2, addEventListener() {}, setInterval() {}, __DATA__: notes(count, plain) };
   g.document = { getElementById: id => els[id] || (els[id] = mk()), createElement: mk };
   let cb = null, fr = 0; g.requestAnimationFrame = f => { cb = f; };
   g.window = g;
@@ -95,5 +97,25 @@ for (const [W, H] of [[1999, 1140], [1400, 900], [820, 1180], [430, 932], [390, 
   X.select(X.N.find(n => n.hit)); p.run(3);
   ok(/<mark>/.test(p.els.info.innerHTML) && !/<b>tag/.test(p.els.info.innerHTML.replace(/<mark>|<\/mark>/g, "")), "note panel shows escaped snippets");
   q(""); ok(p.els.res.innerHTML === "", "empty search clears the list");
+}
+// 5. State filter: one state at a time, hidden notes leave the physics, the group bars follow.
+{
+  const p = load(1400, 900, 120), X = p.api; p.run(10);
+  const rows = () => p.els.states.children, shown = () => X.N.filter(X.vis);
+  ok(rows().length === 3 && /80 · 67 %/.test(rows()[0].innerHTML) && /40 · 33 %/.test(rows()[1].innerHTML) && /18 · 15 %/.test(rows()[2].innerHTML), "three rows with count and share");
+  rows()[1].onclick();
+  ok(shown().length === 40 && shown().every(n => n.state === "dormant"), "a click shows only that state: " + shown().length);
+  const hidden = X.N.filter(n => !X.vis(n)), before = hidden.map(n => n.x + n.y + n.z), moved = shown().map(n => n.x);
+  p.run(200);
+  ok(hidden.every((n, i) => n.x + n.y + n.z === before[i]), "hidden notes do not move");
+  ok(shown().some((n, i) => n.x !== moved[i]) && X.N.every(n => isFinite(n.x + n.sx)), "visible notes keep moving, all positions finite");
+  const sum = p.els.bars.children.map(c => +c.innerHTML.match(/<em>([\d\s\u00a0]+) ·/)[1].replace(/\D/g, "")).reduce((a, b) => a + b, 0);
+  ok(sum === 40, "group bars count the filtered notes: " + sum);
+  rows()[2].onclick(); ok(shown().length === 18 && shown().every(n => n.unref), "another row replaces the first: " + shown().length);
+  rows()[2].onclick(); ok(shown().length === 120, "a second click clears the filter");
+  rows()[0].onclick(); const gone = X.N.find(n => n.state === "dormant"); X.select(gone);
+  ok(shown().length === 120, "selecting a hidden note clears the filter");
+  const old = load(1400, 900, 30, true); old.run(5);
+  ok(old.els.statebox.style.display === "none" && old.api.N.every(old.api.vis), "data without states: section hidden, everything shown");
 }
 console.log(fails ? fails + " FAILED" : "all ok"); process.exit(fails ? 1 : 0);
