@@ -18,6 +18,7 @@ select,#q{width:100%;margin-top:3px;padding:6px 8px;border-radius:8px;border:1px
 select:focus,#q:focus{border-color:#4d8dff}
 .bar{display:block;width:100%;all:unset;cursor:pointer;display:block;width:100%;margin:0 0 7px}
 .bar.off{opacity:.28}
+#pinfo{color:#55698a;font-size:11px;margin:-2px 0 4px}select:disabled{opacity:.4}
 #states .bar.sel .l span{color:#fff;font-weight:600}#states.one .bar:not(.sel){opacity:.4}
 .bar .l{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#b9cdea}
 .bar .l em{font-style:normal;color:#8ea6c9;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -63,6 +64,9 @@ mark{background:rgba(255,180,84,.22);color:#ffd08a;border-radius:3px;padding:0 1
  <div class="hd"><div><h1>AI-minnet</h1><div id="gen"></div></div><button class="x" id="tg" aria-label="Visa eller dölj statistik och uppdelning"></button></div>
  <div class="kpis" id="kpis"></div>
  <div class="qw"><input id="q" placeholder="Sök i minnet…" autocomplete="off"><button class="x" id="qx" title="Rensa sökningen (Esc)" aria-label="Rensa sökningen">×</button></div><div id="res"></div>
+ <h3>Period</h3>
+ <div class="row"><label>Visa<select id="period"></select></label><label>Räkna<select id="pmode"></select></label></div>
+ <div id="pinfo"></div>
  <div id="statebox"><h3>Tillstånd</h3><div id="states"></div></div>
  <h3>Dela upp</h3>
  <div class="row"><label>Dela upp på<select id="split"></select></label><label>Mått<select id="measure"></select></label></div>
@@ -106,13 +110,21 @@ let terms=[],hasText=false,N=[],E=[],groups=[],gcol={},gpos={},off=new Set(),spl
 // Filters. A note that fails one is hidden and leaves the physics, so the rest of the graph closes up.
 // "active": open todo, or changed within 30 days of the newest change. "unref": no other note links to it (overlaps the other two).
 const STATES={"Aktiv":["#7cf5c9",n=>n.state==="active"],"Vilande":["#9fb4d6",n=>n.state==="dormant"],"Orefererad":["#ffb454",n=>n.unref]};
-let stateKey=null,P=[],PE=[];
-function pass(n){return !stateKey||STATES[stateKey][1](n)}
+// The period counts back from the newest change in the memory, not from today, so an old memory still shows something.
+// "Ändrad" uses the latest change of a note, "Ny" its first date (approximate: the earliest date written in the note).
+const PERIODS={"Hela tiden":0,"Senaste dygnet":1,"Senaste 7 dagarna":7,"Senaste 30 dagarna":30,"Senaste 90 dagarna":90};
+const PMODES={"Ändrad i perioden":n=>n.updated,"Ny i perioden":n=>n.first};
+let stateKey=null,P=[],PE=[],periodKey="Hela tiden",pmodeKey="Ändrad i perioden",newest="",pcut="";
+function inPeriod(n){if(!pcut)return true;const d=PMODES[pmodeKey](n);return !!d&&d>pcut}
+function pass(n){return inPeriod(n)&&(!stateKey||STATES[stateKey][1](n))}
+function setPeriod(){const d=PERIODS[periodKey];newest=N.map(n=>n.updated).filter(Boolean).sort().pop()||"";
+ pcut=d&&newest?new Date(new Date(newest+"T00:00:00Z")-d*864e5).toISOString().slice(0,10):"";
+ $("pmode").disabled=!d;$("pinfo").textContent=pcut?`${N.filter(inPeriod).length} av ${N.length} anteckningar · räknat bakåt från ${newest}`:"";applyFilter()}
 function applyFilter(){N.forEach(n=>n.on=pass(n));P=N.filter(n=>n.on);PE=E.filter(e=>e.s.on&&e.t.on);if(typeof alpha==="number")alpha=Math.max(alpha,.7);states();if(groups.length)bars()}
 function states(){const el=$("states"),has=N.some(n=>n.state);$("statebox").style.display=has?"":"none";el.innerHTML="";if(!has)return;el.classList.toggle("one",!!stateKey);
- const cnt=k=>N.filter(STATES[k][1]).length,mx=Math.max(...Object.keys(STATES).map(cnt),1);
+ const inP=N.filter(inPeriod),cnt=k=>inP.filter(STATES[k][1]).length,mx=Math.max(...Object.keys(STATES).map(cnt),1);
  Object.keys(STATES).forEach(k=>{const b=document.createElement("button");b.className="bar"+(k===stateKey?" sel":"");const v=cnt(k);
-  b.innerHTML=`<div class="l"><span>${k}</span><em>${nf.format(v)} · ${Math.round(v/(N.length||1)*100)} %</em></div><div class="t"><i style="color:${STATES[k][0]};width:${v/mx*100}%"></i></div>`;
+  b.innerHTML=`<div class="l"><span>${k}</span><em>${nf.format(v)} · ${Math.round(v/(inP.length||1)*100)} %</em></div><div class="t"><i style="color:${STATES[k][0]};width:${v/mx*100}%"></i></div>`;
   b.onclick=()=>{stateKey=stateKey===k?null:k;applyFilter()};el.appendChild(b)})}
 function prep(data){
  AREA=data.areas||{};
@@ -130,12 +142,14 @@ function prep(data){
  const skip=new Set(st.map(s=>s[1]));
  $("cats").innerHTML=Object.entries(oc).filter(([k])=>!skip.has(k)).sort((a,b)=>b[1]-a[1]).slice(0,14).map(([k,v])=>`<span>${esc(k)} <b>${nf.format(v)}</b></span>`).join("");
  N.forEach(n=>{n.lc=n.src.toLowerCase();delete n.text});hasText=data.notes.some(n=>n.text);
- N.forEach(n=>n.on=true);regroup();applyFilter();resize();search();
+ N.forEach(n=>n.on=true);regroup();setPeriod();resize();search();
 }
 function fill(sel,obj,cur,fn){sel.innerHTML=Object.keys(obj).map(k=>`<option${k===cur?" selected":""}>${k}</option>`).join("");sel.onchange=()=>fn(sel.value)}
 fill($("split"),SPLITS,splitKey,v=>{splitKey=v;off.clear();regroup()});
 fill($("measure"),MEASURES,measKey,v=>{measKey=v;bars()});
 fill($("sizeby"),SIZES,sizeKey,v=>{sizeKey=v;resize()});
+fill($("period"),PERIODS,periodKey,v=>{periodKey=v;setPeriod()});
+fill($("pmode"),PMODES,pmodeKey,v=>{pmodeKey=v;setPeriod()});
 function resize(){N.forEach(n=>n.r=4.5+Math.sqrt(Math.max(0,SIZES[sizeKey](n)))*2.5)}
 const MAXG=15,REST="Övriga";
 function regroup(){const f=SPLITS[splitKey];N.forEach(n=>n.g=f(n));let cnt={};N.forEach(n=>cnt[n.g]=(cnt[n.g]||0)+1);
@@ -231,7 +245,7 @@ function search(){terms=query?query.split(/\s+/).filter(Boolean):[];const el=$("
  if(!terms.length){el.innerHTML="";return}const hits=N.filter(n=>n.hit).sort((a,b)=>b.hit-a.hit),tot=hits.reduce((s,n)=>s+n.hit,0);
  el.innerHTML=`<div class="sum">${hits.length?nf.format(tot)+" träffar i "+hits.length+" anteckningar":"Inga träffar"}${hasText?"":" · söker bara i titlar och taggar"}</div>`;
  hits.slice(0,30).forEach(n=>{const b=document.createElement("button");b.className="hit";b.innerHTML=`<div class="h"><span><span style="color:${gcol[n.g]}">●</span> ${mark(n.title)}</span><em>${n.hit}</em></div>`+snips(n,2).map(s=>`<div class="snip">${s}</div>`).join("");b.onclick=()=>select(n);el.appendChild(b)})}
-function select(n){if(n&&!n.on){stateKey=null;applyFilter()}sel=n;const info=$("info");if(!n){info.style.display="none";return}
+function select(n){if(n&&!n.on){stateKey=null;periodKey="Hela tiden";$("period").value=periodKey;setPeriod()}sel=n;const info=$("info");if(!n){info.style.display="none";return}
  const nb=[...n.nb].sort((a,b)=>b.deg-a.deg),top=Object.entries(n.obs).sort((a,b)=>b[1]-a[1]).slice(0,6);
  info.innerHTML=`<button class="x" id="ix" title="Stäng (Esc)" aria-label="Stäng">×</button><h2>${esc(n.title)}</h2><div class="m"><span style="color:${gcol[n.g]}">●</span> ${esc(n.a)} · ${esc(TYPE[n.type]||n.type)} · ändrad ${n.updated}<br>${esc(n.path)}</div>
  <div class="chips" style="margin-bottom:10px"><span><b>${nf.format(n.words)}</b> ord</span><span><b>${nf.format(n.ot)}</b> uppgifter</span><span><b>${n.sections}</b> avsnitt</span>${top.map(([k,v])=>`<span>${esc(k)} <b>${v}</b></span>`).join("")}</div>

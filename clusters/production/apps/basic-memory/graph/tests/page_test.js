@@ -118,4 +118,26 @@ for (const [W, H] of [[1999, 1140], [1400, 900], [820, 1180], [430, 932], [390, 
   const old = load(1400, 900, 30, true); old.run(5);
   ok(old.els.statebox.style.display === "none" && old.api.N.every(old.api.vis), "data without states: section hidden, everything shown");
 }
+// 6. Period filter: counted back from the newest date in the data, by latest change or by first date.
+{
+  const p = load(1400, 900, 120), X = p.api; p.run(10);
+  // Made-up dates: latest change 2026-09-01 .. 2026-12-27, so the newest is 2026-12-27. First date: 40 days earlier for every third note.
+  X.N.forEach((n, i) => { n.first = i % 3 ? n.updated : new Date(new Date(n.updated) - 40 * 864e5).toISOString().slice(0, 10); });
+  const set = (id, v) => { p.els[id].value = v; p.els[id].onchange(); }, shown = () => X.N.filter(X.vis);
+  const newest = X.N.map(n => n.updated).sort().pop(), back = d => new Date(new Date(newest) - d * 864e5).toISOString().slice(0, 10);
+  ok(newest === "2026-12-27" && p.els.pmode.disabled === true, "newest date found, mode selector off for all time");
+  set("period", "Senaste dygnet"); ok(shown().length > 0 && shown().every(n => n.updated === newest), "latest day: only the newest date, " + shown().length + " notes");
+  set("period", "Senaste 7 dagarna"); const seven = shown().length;
+  ok(seven > 0 && shown().every(n => n.updated > back(7)) && X.N.filter(n => n.updated > back(7)).length === seven, "7 days by latest change: " + seven);
+  ok(/räknat bakåt från 2026-12-27/.test(p.els.pinfo.textContent) && p.els.pmode.disabled === false, "the page says where the period counts from");
+  const rows = p.els.states.children, total = +rows[0].innerHTML.match(/<em>(\d+) ·/)[1] + +rows[1].innerHTML.match(/<em>(\d+) ·/)[1];
+  ok(total === seven, "state counts follow the period: " + total);
+  set("pmode", "Ny i perioden"); const fresh = shown().length;
+  ok(fresh > 0 && fresh < seven && shown().every(n => n.first > back(7)), "7 days by first date gives fewer: " + fresh);
+  rows[0].onclick(); ok(shown().every(n => n.state === "active" && n.first > back(7)), "state and period combine");
+  p.els.states.children[0].onclick();
+  delete X.N[1].first; set("period", "Senaste 90 dagarna"); ok(!X.vis(X.N[1]), "a note without a date is hidden while a period is chosen");
+  X.select(X.N[1]); ok(shown().length === 120 && p.els.period.value === "Hela tiden", "selecting a hidden note clears the period");
+  p.run(60); ok(X.N.every(n => isFinite(n.x + n.sx)), "positions stay finite");
+}
 console.log(fails ? fails + " FAILED" : "all ok"); process.exit(fails ? 1 : 0);
