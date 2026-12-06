@@ -98,6 +98,17 @@ for (const [W, H] of [[1999, 1140], [1400, 900], [820, 1180], [430, 932], [390, 
   ok(!/<b>tag/.test(h.replace(/<mark>|<\/mark>/g, "")) && /&lt;b&gt;/.test(h), "note text is escaped in the hit list");
   X.select(X.N.find(n => n.hit)); p.run(3);
   ok(/<mark>/.test(p.els.info.innerHTML) && !/<b>tag/.test(p.els.info.innerHTML.replace(/<mark>|<\/mark>/g, "")), "note panel shows escaped snippets");
+  // Hits come by note type first (a heading per type, in alphabetical order) and by number of matches second.
+  q("router"); const list = p.els.res.children.filter(c => c.className === "ty" || c.className === "hit");
+  const heads = list.filter(c => c.className === "ty").map(c => c.textContent);
+  ok(heads.length > 1 && heads.join() === [...new Set(heads)].sort().join(), "hits are grouped by note type: " + heads.join(", "));
+  let last = Infinity, falling = true;
+  for (const c of list) { if (c.className === "ty") { last = Infinity; continue; } const k = +c.innerHTML.match(/<em>(\d+)<\/em>/)[1]; if (k > last) falling = false; last = k; }
+  ok(falling && list[0].className === "ty", "inside a type the hits come by number of matches");
+  // The pulsing ring marks notes changed within three days of the newest change.
+  const newest = X.N.map(n => n.updated).sort().pop(), cut = new Date(new Date(newest) - 3 * 864e5).toISOString().slice(0, 10);
+  const ring = X.N.filter(n => n.fresh);
+  ok(ring.length > 0 && ring.length < X.N.length && X.N.every(n => n.fresh === (n.updated >= cut)), "ring on notes changed within 3 days: " + ring.length);
   q(""); ok(p.els.res.innerHTML === "", "empty search clears the list");
 }
 // 5. State filter: one state at a time, hidden notes leave the physics, the group bars follow.

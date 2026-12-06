@@ -6,7 +6,9 @@ Two listeners, kept apart by the NetworkPolicy:
          GET /graph.json  the latest data, 503 until the first upload
          GET /healthz
   :8081  upload, reached only by the generator job
-         PUT /graph.json  replaces the data
+         PUT /graph.json  replaces the data; the header X-Fingerprint says
+                          which notes and code it was made from
+         GET /fingerprint that header from the latest upload, empty without data
 
 The data is kept in memory only. After a restart the page shows an error
 until the generator has run again.
@@ -14,6 +16,7 @@ until the generator has run again.
 import gzip
 import json
 import os
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -24,7 +27,7 @@ READ_PORT = int(os.environ.get("READ_PORT", "8080"))
 UPLOAD_PORT = int(os.environ.get("UPLOAD_PORT", "8081"))
 
 lock = threading.Lock()
-data = {"raw": None, "gz": None, "generated": ""}
+data = {"raw": None, "gz": None, "generated": "", "fingerprint": ""}
 
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
@@ -90,6 +93,10 @@ class Uploader(Base):
             with lock:
                 generated = data["generated"]
             self.reply(200, (generated or "no data yet").encode() + b"\n")
+        elif self.path == "/fingerprint":
+            with lock:
+                mark = data["fingerprint"]
+            self.reply(200, mark.encode() + b"\n")
         else:
             self.reply(404, b"not found\n")
 
@@ -116,8 +123,10 @@ class Uploader(Base):
             self.reply(400, b"not a graph document\n")
             return
         gz = gzip.compress(raw, 6)
+        mark = self.headers.get("X-Fingerprint", "")
+        mark = mark if re.fullmatch(r"[0-9a-f]{1,64}", mark) else ""
         with lock:
-            data.update(raw=raw, gz=gz, generated=generated)
+            data.update(raw=raw, gz=gz, generated=generated, fingerprint=mark)
         print("stored %d notes, %d bytes, generated %s" % (len(notes), len(raw), generated), flush=True)
         self.reply(204, b"")
 
