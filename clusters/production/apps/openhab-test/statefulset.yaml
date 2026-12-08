@@ -1,0 +1,59 @@
+# Temporary openHAB 5.3 milestone instance for testing add-ons before the
+# production upgrade. It starts empty: no configuration is copied from
+# production, so it controls nothing until Things are added by hand.
+# Pod network only (production uses hostNetwork), reachable on NodePort 30083.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: openhab-test
+  labels:
+    app: openhab-test
+spec:
+  serviceName: openhab-test
+  replicas: 1
+  selector:
+    matchLabels:
+      app: openhab-test
+  template:
+    metadata:
+      labels:
+        app: openhab-test
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: k3s-w-5
+      containers:
+      - name: openhab
+        image: openhab/openhab:5.3.0.M6-debian@sha256:1dd937b03ae8359c385f69dc148380bf84804ae1bfe1365bf9e4493515df2bf0
+        imagePullPolicy: IfNotPresent
+        resources:
+          limits:
+            memory: "2500Mi"
+            cpu: "2"
+          requests:
+            memory: "1Gi"
+            cpu: "250m"
+        env:
+        - name: EXTRA_JAVA_OPTS
+          value: "-Xmx1g -Duser.timezone=Europe/Stockholm"
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        volumeMounts:
+        - name: openhab-conf
+          mountPath: /openhab/conf
+        - name: openhab-userdata
+          mountPath: /openhab/userdata
+        - name: openhab-addons
+          mountPath: /openhab/addons
+      volumes:
+      - name: openhab-conf
+        persistentVolumeClaim:
+          claimName: openhab-test-conf-claim
+      - name: openhab-userdata
+        persistentVolumeClaim:
+          claimName: openhab-test-userdata-claim
+      - name: openhab-addons
+        persistentVolumeClaim:
+          claimName: openhab-test-addons-claim
+      terminationGracePeriodSeconds: 120
