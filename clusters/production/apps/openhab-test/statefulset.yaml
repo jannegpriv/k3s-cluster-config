@@ -21,6 +21,23 @@ spec:
     spec:
       nodeSelector:
         kubernetes.io/hostname: k3s-w-5
+      initContainers:
+      # A new ext4 volume holds lost+found, so the image treats it as not empty
+      # and skips copying its default conf and userdata.
+      - name: clear-lost-found
+        image: openhab/openhab:5.3.0.M6-debian@sha256:1dd937b03ae8359c385f69dc148380bf84804ae1bfe1365bf9e4493515df2bf0
+        command:
+        - /bin/sh
+        - -c
+        - |
+          rmdir /openhab/conf/lost+found /openhab/userdata/lost+found 2>/dev/null
+          [ -d /openhab/userdata/etc ] || rm -rf /openhab/userdata/tmp
+          exit 0
+        volumeMounts:
+        - name: openhab-conf
+          mountPath: /openhab/conf
+        - name: openhab-userdata
+          mountPath: /openhab/userdata
       containers:
       - name: openhab
         image: openhab/openhab:5.3.0.M6-debian@sha256:1dd937b03ae8359c385f69dc148380bf84804ae1bfe1365bf9e4493515df2bf0
